@@ -233,6 +233,8 @@ artisan, wp-cli, git, composer/npm, a deploy script, a database dump. Use
   `haven file list`), then read, then change.
 - Don't run `haven` without arguments or `haven files`: those open
   full-screen UIs that need a human.
+- Only run `haven upgrade` when the user asks for it; it installs software.
+  `haven upgrade --check --json` is fine to see whether an update exists.
 
 - **Host key failures** ("Host key verification failed"): run
   `haven check <host>`. It shows what the server offers, what
