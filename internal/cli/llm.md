@@ -52,7 +52,43 @@ haven file read acme:/var/log/app.log --offset 200 --limit 50 --numbered
 
 Prints the content only (with `--json`: path, size, `start_line`, `end_line`,
 `truncated`, `content`). Output stops after 1 MiB; a note on stderr tells you
-which `--offset` to continue from. Binary files are refused.
+which `--offset` to continue from. Binary files are refused. For the end of
+a big log use `file tail`; to find something in it use `file grep`.
+
+### Look at the end of a big file
+
+```
+haven file tail acme:storage/logs/laravel.log
+haven file tail acme:/var/log/nginx/error.log --lines 500
+```
+
+Prints the last `--lines` lines (default 100). It reads backwards from the
+end, so a 40 MB log is as quick as a small one. Use this instead of
+`file read` for logs. With `--json`: path, size, `compressed`, `lines`,
+`truncated`, `content`.
+
+### Search files
+
+```
+haven file grep acme:storage/logs/laravel.log 'production.ERROR' --max 50
+haven file grep acme:/var/log/nginx/ -E ' 50[0-9] ' --context 2
+haven file grep acme:'/var/log/nginx/access.log*' -i 'wp-login' --json
+```
+
+The pattern is plain text; `-E` makes it a regular expression (Go syntax),
+`-i` ignores case, `--context N` (`-C`) adds lines around each match. The
+location is a file, a directory (searched recursively, binary files
+skipped) or a glob in the last part of the path (quote it, so your shell
+doesn't expand it). Output is `line:text` for one file and
+`path:line:text` otherwise. It stops after `--max` matches (default 1000)
+or 1 MiB of output, with a note on stderr. Exit status: 0 with matches,
+1 without (nothing printed), 2 on an error. With `--json`: `matches`
+(`path`, `line`, `text`, `before`, `after`), `files_searched`, `skipped`,
+`truncated`.
+
+Gzip-compressed files (rotated logs like `access.log.2.gz`) are unpacked
+automatically by `read`, `tail` and `grep`; no need for `zcat`. None of
+these need `--allow-production`: reading is always allowed.
 
 ### Create a file
 

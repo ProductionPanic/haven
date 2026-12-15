@@ -10,6 +10,6 @@ import (
 
 func main() {
 	if err := cli.Execute(context.Background()); err != nil {
-		os.Exit(1)
+		os.Exit(cli.ExitCode(err))
 	}
 }

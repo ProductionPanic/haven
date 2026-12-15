@@ -185,6 +185,8 @@ it, for instance with "Run `haven llm` to learn how to use haven" in
 haven servers                                   # which hosts exist (JSON)
 haven file list acme:/var/www/site              # list a directory
 haven file read acme:wp-config.php --numbered   # --offset/--limit for big files
+haven file tail acme:storage/logs/laravel.log --lines 200
+haven file grep acme:'/var/log/nginx/access.log*' -i wp-login   # files, directories, globs; .gz too
 echo 'hello' | haven file create acme:/tmp/hello.txt
 haven file modify acme:/tmp/hello.txt --old hello --new goodbye
 haven file modify acme:/tmp/hello.txt --append --content '!'
@@ -197,7 +199,10 @@ match exactly one host (no picker). Content comes from `--content` or stdin.
 The commands are cautious by default: `create` won't replace a file without
 `--force`, `modify --old` needs the text to occur exactly once (or `--all`),
 `delete` won't remove a directory without `--recursive` and never the root or
-home directory, and writes are atomic. Changing files on a host whose
+home directory, and writes are atomic. `tail` reads backwards from the end, so big logs
+are quick; `grep` streams the files and matches inside haven, so nothing runs
+on the server. Both, and `read`, unpack gzip files (rotated logs) by
+themselves. Changing files on a host whose
 environment is `production` is refused unless you pass `--allow-production`;
 reading and listing are always allowed.
 
