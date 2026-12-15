@@ -29,6 +29,7 @@ type app struct {
 	dbPath   string
 	store    *store.Store
 	checkRun check.Runner // nil means check.SSH
+	execRun  execRunner   // nil means runSSH
 	// dial opens an SFTP session to a host; nil means sshx.DialSFTP.
 	dial func(context.Context, store.Host) (*vfs.RemoteFS, error)
 }
@@ -101,6 +102,7 @@ one of the subcommands.`,
 		a.editCmd(),
 		a.rmCmd(),
 		a.checkCmd(),
+		a.execCmd(),
 		a.importCmd(),
 		a.exportCmd(),
 		a.cpCmd(),
@@ -115,7 +117,7 @@ one of the subcommands.`,
 // reserved reports whether name collides with a subcommand.
 func reserved(name string) bool {
 	switch strings.ToLower(name) {
-	case "ssh", "get", "ls", "add", "edit", "rm", "import", "export", "completion", "help", "ui", "files", "cp", "man", "check", "file", "servers", "llm":
+	case "ssh", "get", "ls", "add", "edit", "rm", "import", "export", "completion", "help", "ui", "files", "cp", "man", "check", "file", "servers", "llm", "exec":
 		return true
 	}
 	return false

@@ -18,9 +18,10 @@ import (
 // env is a haven database in a temp dir whose hosts all "connect" to the
 // local disk through an in-process SFTP server.
 type env struct {
-	t   *testing.T
-	dir string
-	db  string
+	t       *testing.T
+	dir     string
+	db      string
+	execRun execRunner // used by "haven exec"
 }
 
 func newEnv(t *testing.T) *env {
@@ -38,6 +39,7 @@ func (e *env) runIn(stdin string, args ...string) (string, string, error) {
 	e.t.Helper()
 	a := &app{
 		checkRun: fakeSSH,
+		execRun:  e.execRun,
 		dial: func(_ context.Context, h store.Host) (*vfs.RemoteFS, error) {
 			return vfstest.NewRemote(e.t), nil
 		},
@@ -459,7 +461,7 @@ func TestLLMGuide(t *testing.T) {
 			t.Errorf("the guide doesn't mention \"haven file %s\"", c.Name())
 		}
 	}
-	for _, want := range []string{"haven servers", "--allow-production", "host:path", "haven cp", "haven get", "--format"} {
+	for _, want := range []string{"haven servers", "--allow-production", "host:path", "haven cp", "haven get", "--format", "haven exec"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the guide doesn't mention %q", want)
 		}

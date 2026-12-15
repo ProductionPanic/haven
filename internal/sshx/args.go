@@ -108,3 +108,29 @@ func SplitArgs(s string) ([]string, error) {
 	}
 	return args, nil
 }
+
+// nvmInit loads nvm when it is installed. nvm usually hooks into .bashrc,
+// which a non-interactive shell skips, so a login shell alone has no node.
+const nvmInit = `nvm_sh="${NVM_DIR:-$HOME/.nvm}/nvm.sh"; if [ -s "$nvm_sh" ]; then . "$nvm_sh" >/dev/null 2>&1; fi; unset nvm_sh`
+
+// RunScript is the bash script RunArgs runs: load nvm, cd to dir (when not
+// empty) and run command.
+func RunScript(dir, command string) string {
+	script := nvmInit + "\n"
+	if dir != "" {
+		script += "cd " + Quote(dir) + " || exit 1\n"
+	}
+	return script + command
+}
+
+// RunArgs returns the ssh argv (excluding "ssh") that runs command on h
+// without a terminal, through a bash login shell in dir. BatchMode keeps
+// ssh from prompting, so auth must come from keys or an agent.
+func RunArgs(h store.Host, dir, command string) ([]string, error) {
+	opts, err := Options(h)
+	if err != nil {
+		return nil, err
+	}
+	args := append([]string{"-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"}, opts...)
+	return append(args, h.Target(), "bash -lc "+Quote(RunScript(dir, command))), nil
+}
