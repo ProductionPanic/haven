@@ -42,6 +42,19 @@ go install github.com/ProductionPanic/haven/v2/cmd/haven@latest
 
 This installs a binary called `haven` in `$(go env GOPATH)/bin`.
 
+### Upgrade
+
+```bash
+haven upgrade           # upgrade to the newest release
+haven upgrade --check   # only report; exit status 1 when an update is available
+```
+
+`haven upgrade` asks GitHub for the newest release and upgrades with the tool
+you installed haven with: `brew upgrade --cask productionpanic/tap/haven` for
+Homebrew, `go install …@latest` for `go install`. It prints the command before
+running it. A haven built from a checkout or downloaded from the releases page
+is left alone; haven says what to do instead.
+
 ### Platforms
 haven is developed on macOS and Linux and works there fully. It builds and runs
 on Windows too (with the OpenSSH client that ships with Windows 10 and later),
@@ -69,6 +82,7 @@ haven file <verb> <loc>    list, read, create, modify and delete single files, l
 haven exec <host> -- <cmd> run a command over ssh (--json, --timeout; production needs --allow-production)
 haven servers [query]      list the hosts as JSON (for scripts and LLMs)
 haven llm                  print a guide on using haven, written for LLMs
+haven upgrade              upgrade haven to the newest release (--check only reports)
 haven import <file>        import TOML or a plain-text "name | user@host" list
 haven export               export as TOML or ssh_config (--format ssh-config -o ~/.ssh/config.d/haven)
 haven completion zsh|bash|fish

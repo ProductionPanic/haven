@@ -25,6 +25,7 @@ type env struct {
 	execRun execRunner // used by "haven exec"
 	keyRun  hostkey.Runner
 	dialed  []store.Host // hosts passed to dial
+	upgrade *upgradeDeps
 }
 
 func newEnv(t *testing.T) *env {
@@ -44,6 +45,7 @@ func (e *env) runIn(stdin string, args ...string) (string, string, error) {
 		checkRun:   fakeSSH,
 		execRun:    e.execRun,
 		hostKeyRun: e.keyRun,
+		upgrade:    e.upgrade,
 		dial: func(_ context.Context, h store.Host) (*vfs.RemoteFS, error) {
 			e.dialed = append(e.dialed, h)
 			return vfstest.NewRemote(e.t), nil
@@ -466,7 +468,7 @@ func TestLLMGuide(t *testing.T) {
 			t.Errorf("the guide doesn't mention \"haven file %s\"", c.Name())
 		}
 	}
-	for _, want := range []string{"haven servers", "--allow-production", "host:path", "haven cp", "haven get", "--format", "haven exec", "haven trust", "--accept-new"} {
+	for _, want := range []string{"haven servers", "--allow-production", "host:path", "haven cp", "haven get", "--format", "haven exec", "haven trust", "--accept-new", "haven upgrade"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the guide doesn't mention %q", want)
 		}

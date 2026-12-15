@@ -36,6 +36,8 @@ type app struct {
 	hostKeyRun hostkey.Runner
 	// acceptNew adds StrictHostKeyChecking=accept-new to ssh calls.
 	acceptNew bool
+	// upgrade is what "haven upgrade" talks to; nil means the real thing.
+	upgrade *upgradeDeps
 	// dial opens an SFTP session to a host; nil means sshx.DialSFTP.
 	dial func(context.Context, store.Host) (*vfs.RemoteFS, error)
 }
@@ -110,6 +112,7 @@ one of the subcommands.`,
 		a.checkCmd(),
 		a.execCmd(),
 		a.trustCmd(),
+		a.upgradeCmd(),
 		a.importCmd(),
 		a.exportCmd(),
 		a.cpCmd(),
@@ -124,7 +127,7 @@ one of the subcommands.`,
 // reserved reports whether name collides with a subcommand.
 func reserved(name string) bool {
 	switch strings.ToLower(name) {
-	case "ssh", "get", "ls", "add", "edit", "rm", "import", "export", "completion", "help", "ui", "files", "cp", "man", "check", "file", "servers", "llm", "exec", "trust":
+	case "ssh", "get", "ls", "add", "edit", "rm", "import", "export", "completion", "help", "ui", "files", "cp", "man", "check", "file", "servers", "llm", "exec", "trust", "upgrade":
 		return true
 	}
 	return false
