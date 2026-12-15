@@ -214,7 +214,10 @@ runs a command over ssh without a terminal: in a bash login shell that also
 loads nvm, starting in the host's remote path, with stdin passed on and
 haven exiting with the command's status (`--json` captures stdout, stderr and
 the exit code; `--timeout` stops it). Any command can change things, so on a
-production host it needs `--allow-production`.
+production host it needs `--allow-production`. `haven exec --tag node --fail-fast
+-- 'nvm install 24'` (or a list `web1,web2`, or `--all <query>`) runs it on several
+hosts with a header per host and a status table at the end, one at a time unless
+`--parallel N`, skipping production hosts unless `--allow-production`.
 
 Locations are local paths or `host:path`, like `haven cp`. A host query must
 match exactly one host (no picker). Content comes from `--content` or stdin.

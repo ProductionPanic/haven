@@ -185,6 +185,31 @@ haven exits with the command's status: 124 when `--timeout` stopped it,
 255 when ssh couldn't connect. With `--json`: `exit_code`, `stdout`,
 `stderr` (1 MiB each, then `truncated`), `duration_ms`, `timed_out`.
 
+`--timeout` stops haven's ssh, but a command already running on the
+server may carry on (there is no terminal to hang up), so don't count on it
+to undo anything.
+
+**Several hosts** at once:
+
+```
+haven exec --tag node --fail-fast -- 'nvm install 24 && node -v'
+haven exec web1,web2,web3 -- git -C ~/site status --short
+haven exec --all giraffe --parallel 4 --json -- uptime
+```
+
+Pick hosts with `--tag` (no host argument), a comma-separated list of
+names, or `--all <query>` (without `--all` a query must match one host).
+They run one after another unless `--parallel N` (at most 8); prefer one
+at a time for changes, with `--fail-fast` so a failure stops the rest.
+Production hosts are **skipped** (and listed as such) unless you pass
+`--allow-production`. Text output has a `==> name (user@host) <==` header
+per host and a table `NAME STATUS EXIT DURATION NOTE` at the end; statuses
+are `ok`, `failed`, `timeout`, `skipped`, `not run` and `interrupted`. With
+`--json`: an array, one object per host, with the fields above plus
+`status` and `reason`. Exit status 1 when any host failed. Before changing
+many hosts, run a harmless command (`node -v`) on all of them first, and
+show the user the list.
+
 **Prefer the `file` commands** whenever they can do the job: reading,
 searching and editing through them is safer (atomic writes, `--old` must be
 unique, nothing runs on the server). Use `exec` for what they can't do:
