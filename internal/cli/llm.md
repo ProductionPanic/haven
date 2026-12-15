@@ -90,6 +90,20 @@ Gzip-compressed files (rotated logs like `access.log.2.gz`) are unpacked
 automatically by `read`, `tail` and `grep`; no need for `zcat`. None of
 these need `--allow-production`: reading is always allowed.
 
+### Compare files without reading them
+
+```
+haven file stat acme:bootstrap/cache/config.php ./.env acme:.env --json
+haven file hash ./composer.lock acme:composer.lock staging:composer.lock
+```
+
+`stat` gives type, size, permissions, the full modification time and a
+symlink's target, for any mix of hosts and local paths (`--json`: an array).
+Remote times are whole seconds (SFTP has no more), local ones are exact.
+`hash` prints `<sha256>  <location>` per file, like `sha256sum` (`--algo md5`,
+`sha1` or `sha512`); equal hashes mean equal files. The file is streamed to
+haven to hash it, so it costs a download but none of your context.
+
 ### Create a file
 
 ```
