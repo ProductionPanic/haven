@@ -187,6 +187,7 @@ haven file list acme:/var/www/site              # list a directory
 haven file read acme:wp-config.php --numbered   # --offset/--limit for big files
 haven file tail acme:storage/logs/laravel.log --lines 200
 haven file grep acme:'/var/log/nginx/access.log*' -i wp-login   # files, directories, globs; .gz too
+haven file hash ./composer.lock acme:composer.lock   # sha256sum-style; also file stat
 echo 'hello' | haven file create acme:/tmp/hello.txt
 haven file modify acme:/tmp/hello.txt --old hello --new goodbye
 haven file modify acme:/tmp/hello.txt --append --content '!'
