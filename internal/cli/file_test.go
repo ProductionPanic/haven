@@ -411,7 +411,7 @@ func TestServersCommand(t *testing.T) {
 		by[s.Name] = s
 	}
 	acme, prod := by["acme"], by["prod"]
-	if acme.Target != "web@acme.test" || acme.Port != 22 || acme.RemotePath != "/var/www" ||
+	if acme.Target != "web@acme.test" || acme.User != "web" || acme.Hostname != "acme.test" || acme.Port != 22 || acme.RemotePath != "/var/www" ||
 		acme.FilePrefix != "acme:" || acme.Production || len(acme.Tags) != 1 {
 		t.Errorf("acme = %+v", acme)
 	}
@@ -459,7 +459,7 @@ func TestLLMGuide(t *testing.T) {
 			t.Errorf("the guide doesn't mention \"haven file %s\"", c.Name())
 		}
 	}
-	for _, want := range []string{"haven servers", "--allow-production", "host:path", "haven cp"} {
+	for _, want := range []string{"haven servers", "--allow-production", "host:path", "haven cp", "haven get", "--format"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the guide doesn't mention %q", want)
 		}
