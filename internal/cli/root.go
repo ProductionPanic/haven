@@ -47,6 +47,9 @@ func Execute(ctx context.Context) error {
 // errorHandler is fang's default handler without the capitalisation,
 // which mangles host names in messages.
 func errorHandler(w io.Writer, styles fang.Styles, err error) {
+	if silent(err) {
+		return
+	}
 	styles.ErrorText = styles.ErrorText.UnsetTransform()
 	fang.DefaultErrorHandler(w, styles, err)
 }

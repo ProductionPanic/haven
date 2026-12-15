@@ -39,7 +39,7 @@ const (
 func (a *app) fileCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "file",
-		Short: "List, read, create, modify and delete files, locally or on a host",
+		Short: "List, read, search, create, modify and delete files, locally or on a host",
 		Long: `Work with single files without a terminal UI, locally or on a host with
 host:path (the same syntax as "haven cp"). Made for scripts and LLMs: nothing
 prompts, host queries must match exactly one host, and every command takes
@@ -49,6 +49,7 @@ Writes are atomic (a half-written file never replaces the old one). Changing
 files on a host whose environment is "production" needs --allow-production.`,
 		Example: `  haven file list acme:/var/www/site
   haven file read acme:wp-config.php --offset 1 --limit 40
+  haven file grep acme:storage/logs/laravel.log ERROR --max 20
   echo 'hello' | haven file create acme:/tmp/hello.txt
   haven file modify acme:/tmp/hello.txt --old hello --new goodbye
   haven file delete acme:/tmp/hello.txt`,
@@ -56,6 +57,8 @@ files on a host whose environment is "production" needs --allow-production.`,
 	cmd.AddCommand(
 		a.fileListCmd(),
 		a.fileReadCmd(),
+		a.fileTailCmd(),
+		a.fileGrepCmd(),
 		a.fileCreateCmd(),
 		a.fileModifyCmd(),
 		a.fileDeleteCmd(),
@@ -228,7 +231,11 @@ type readResult struct {
 // most limit lines (0 = no limit) and maxBytes bytes of output.
 func readLines(r io.Reader, offset, limit, maxBytes int) (readResult, error) {
 	res := readResult{StartLine: offset}
-	br := bufio.NewReader(io.LimitReader(r, maxScan))
+	br, _, err := textReader(r)
+	if err != nil {
+		return res, err
+	}
+	br = bufio.NewReader(io.LimitReader(br, maxScan))
 	if head, _ := br.Peek(8000); looksBinary(head) {
 		return res, errors.New("binary file; not showing it")
 	}
