@@ -194,7 +194,7 @@ to undo anything.
 ```
 haven exec --tag node --fail-fast -- 'nvm install 24 && node -v'
 haven exec web1,web2,web3 -- git -C ~/site status --short
-haven exec --all giraffe --parallel 4 --json -- uptime
+haven exec --all staging --parallel 4 --json -- uptime
 ```
 
 Pick hosts with `--tag` (no host argument), a comma-separated list of

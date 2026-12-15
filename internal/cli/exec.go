@@ -171,7 +171,7 @@ end shows the status of every host. Exit status 1 when any host failed,
   haven exec acme -- php < import.php
   haven exec --tag node --fail-fast -- 'nvm install 24 && node -v'
   haven exec --parallel 4 web1,web2,web3 -- uptime
-  haven exec --all --json giraffe -- 'git -C ~/site log -1 --format=%h'`,
+  haven exec --all --json staging -- 'git -C ~/site log -1 --format=%h'`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if o.tag != "" {
 				if len(args) < 1 {

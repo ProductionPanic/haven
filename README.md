@@ -1,7 +1,8 @@
 # Haven ⚓
 
 A safe harbour for your SSH servers: one terminal tool to find and connect to
-hosts, browse and edit their files, and copy files between machines. A single
+hosts, browse and edit their files, copy files between machines and run
+commands on one host or many. A single
 Go binary with a fuzzy-search TUI, built on your normal `ssh`, so your
 `~/.ssh/config`, keys and agent just work.
 
@@ -12,6 +13,11 @@ Go binary with a fuzzy-search TUI, built on your normal `ssh`, so your
 * **Frecency ranking:** hosts you use often and recently float to the top.
 * **Rich host records:** port, identity file, jump host, start directory, extra ssh args, environment, tags and notes.
 * **Script friendly:** the picker renders on stderr, so `ssh $(haven get foo)` only ever captures `user@host`.
+* **Files without a shell:** read, tail, grep (also `.gz` logs), hash, create and edit files on a host from the command line, with JSON output for scripts and LLMs.
+* **Commands on many hosts:** `haven exec --tag node -- 'nvm install 24'` runs on every tagged host, with a status table at the end.
+* **Production guard:** changes and commands on production hosts need `--allow-production`; reading is always allowed.
+* **Host key help:** when ssh rejects a host key, `haven check` shows which key the server offers and which one known_hosts expected.
+* **Self-upgrading:** `haven upgrade` updates haven through Homebrew or `go install`.
 * **Shell completion** of host names, tags and flags.
 * **Portable:** a single static binary (SQLite via pure Go, no cgo).
 
@@ -78,8 +84,8 @@ haven check [query]        check that ssh logins still work (--tag, --json; exit
 haven trust <query>        show a host's keys next to known_hosts; --fingerprint replaces a changed key
 haven files [query]        two-pane file manager (local ↔ host)
 haven cp <src>... <dst>    copy files, e.g. haven cp ./dump.sql acme:/tmp/
-haven file <verb> <loc>    list, read, create, modify and delete single files, locally or on a host (for scripts and LLMs)
-haven exec <host> -- <cmd> run a command over ssh (--json, --timeout; production needs --allow-production)
+haven file <verb> <loc>    list, read, tail, grep, stat, hash, create, modify and delete files, locally or on a host
+haven exec <host> -- <cmd> run a command over ssh; --tag, a,b,c or --all for several hosts
 haven servers [query]      list the hosts as JSON (for scripts and LLMs)
 haven llm                  print a guide on using haven, written for LLMs
 haven upgrade              upgrade haven to the newest release (--check only reports)
@@ -101,25 +107,46 @@ last result is kept in the database.
 
 - `haven check` checks every host (or the ones matching a query or `--tag`),
   prints a table and exits with status 1 when one fails, so it works from cron.
-- When a check fails on the host key, `haven check` shows the keys the
-  server offers, the known_hosts entries they were compared with (file and
-  line), the name ssh looked up (`[host]:2222` for another port, or a
-  `HostKeyAlias`) and the ssh command. haven uses the system `ssh`, so it
-  reads the same `~/.ssh/config` and known_hosts. A different answer from
-  plain `ssh alias` usually means the alias points elsewhere or uses
-  another port.
-- `--accept-new` (on `check`, `file`, `cp` and `exec`) adds a key that
-  isn't known yet, like `StrictHostKeyChecking=accept-new`. It never
-  accepts a changed key. For that, check the new fingerprint with whoever
-  runs the server, then run `haven trust <host> --fingerprint SHA256:…`. It
-  refuses unless the server offers exactly that key, and keeps the old
-  file as `known_hosts.old`.
 - `haven add` and `haven edit` try the connection after saving and warn when
   it fails. The host is saved either way; `--no-check` skips the check.
 - The host manager checks every host that wasn't checked in the last 5 minutes
   in the background when it opens. The dot before each host shows the result:
   green when the login worked, red when it failed, grey when unknown or still
   running. The detail panel shows when it was checked, and `ls` has an SSH column.
+
+### Host keys
+
+haven uses the system `ssh`, so it reads the same `~/.ssh/config` and
+known_hosts as plain `ssh`. When a check fails on the host key ("Host key
+verification failed"), `haven check` explains why:
+
+```
+host key of acme: CHANGED: known_hosts has another key. …
+  ssh looks up:     [acme.example.com]:2222 in ~/.ssh/known_hosts, /etc/ssh/ssh_known_hosts
+  server offers:    ssh-ed25519 SHA256:7Qm3fZxK2pLw9vNc4RtYb8HsUeA1dGjo6iPqXyT0VkE
+  known_hosts has:  ssh-ed25519 SHA256:Lr5WnC8eJ2uYq0TbHs7mKdXgA4fPvZ9oiN1cRwB3yQs (~/.ssh/known_hosts:12)
+  ssh command:      ssh -p 2222 web@acme.example.com
+```
+
+The name ssh looks up is often the answer when haven and a plain
+`ssh alias` disagree: an alias in `~/.ssh/config` may point to another
+hostname or port, or set a `HostKeyAlias`, and so use another known_hosts
+entry. `--json` has the same details under `host_key`.
+
+- **A key that isn't known yet** (a new server): add `--accept-new` to
+  `check`, `file`, `cp` or `exec`. Like `StrictHostKeyChecking=accept-new`,
+  it adds unknown keys and never accepts a changed one.
+- **A changed key** can mean a reinstalled server or someone in between.
+  Check the new fingerprint with whoever runs the server, then:
+
+  ```bash
+  haven trust acme                                  # show the keys; changes nothing
+  haven trust acme --fingerprint SHA256:7Qm3fZx…    # replace the old key
+  ```
+
+  `trust` refuses unless the server offers exactly that fingerprint right
+  now. It removes the host's old entries from your known_hosts (keeping
+  `known_hosts.old`) and never touches the system-wide files.
 
 ### Host manager
 
@@ -203,6 +230,48 @@ The file manager connects without prompting in the terminal (`BatchMode`), so
 hosts need key or agent authentication; if a host's key isn't known yet,
 connect once with `haven ssh <host>` first.
 
+### Running commands
+
+`haven exec` runs a command on a host over ssh without a terminal, and exits
+with the command's own status:
+
+```bash
+haven exec acme -- git status --short
+haven exec acme -- php artisan about
+haven exec --cwd /tmp acme -- 'ls -la | head'
+haven exec acme -- php < import.php             # stdin is passed on
+haven exec --json --timeout 5m acme -- npm ci   # exit_code, stdout, stderr, duration
+```
+
+- It runs in a bash login shell that also loads [nvm](https://github.com/nvm-sh/nvm)
+  when it is installed, so `node` and `npm` work, and starts in the host's
+  remote path (or the login directory; `--cwd` picks another).
+- The words of the command are joined and run by bash, like `ssh host cmd`.
+  haven's own flags go before the host.
+- Exit status: the command's own, 124 when `--timeout` stopped it, 255 when
+  ssh couldn't connect.
+- A command can change anything, so production hosts need `--allow-production`.
+
+**Several hosts** at once: pick them with `--tag`, a list of names, or
+`--all` for every host a query matches.
+
+```bash
+haven exec --tag node --fail-fast -- 'nvm install 24 && node -v'
+haven exec web1,web2,web3 -- uptime
+haven exec --all --parallel 4 staging -- 'git -C ~/site log -1 --oneline'
+```
+
+Hosts run one after another unless `--parallel N` (at most 8), and
+`--fail-fast` starts no new host after a failure. Each host's output gets a
+`==> name (user@host) <==` header, and a table at the end shows every host's
+status (`ok`, `failed`, `timeout`, `skipped`, `not run`, `interrupted`).
+Production hosts are skipped unless you pass `--allow-production`. Ctrl-c
+stops cleanly and lists what didn't run.
+
+`--timeout` and ctrl-c stop haven's ssh, but a command that is already
+running on the server may carry on: without a terminal, the server gets no
+hangup.
+
 ### Using haven from an LLM
 
 haven can be driven by an LLM or a script: nothing prompts and everything has
@@ -223,28 +292,31 @@ haven file modify acme:/tmp/hello.txt --append --content '!'
 haven file delete acme:/tmp/hello.txt
 ```
 
-For anything the file commands can't do, `haven exec acme -- php artisan about`
-runs a command over ssh without a terminal: in a bash login shell that also
-loads nvm, starting in the host's remote path, with stdin passed on and
-haven exiting with the command's status (`--json` captures stdout, stderr and
-the exit code; `--timeout` stops it). Any command can change things, so on a
-production host it needs `--allow-production`. `haven exec --tag node --fail-fast
--- 'nvm install 24'` (or a list `web1,web2`, or `--all <query>`) runs it on several
-hosts with a header per host and a status table at the end, one at a time unless
-`--parallel N`, skipping production hosts unless `--allow-production`.
+| Verb | What it does |
+|------|--------------|
+| `list` | a directory, with type, size, permissions and modification time in `--json` |
+| `read` | a text file; `--offset`/`--limit` for big files, stops after 1 MiB |
+| `tail` | the last `--lines` lines, read backwards from the end, so big logs are quick |
+| `grep` | a file, a directory or a glob; `-E`, `-i`, `--context`, `--max` |
+| `stat` | type, size, permissions and modification time, without reading the file |
+| `hash` | a `sha256sum`-style checksum, to compare a file across hosts |
+| `create` | a new file from `--content` or stdin |
+| `modify` | replace text (`--old`/`--new`), `--append` or `--overwrite` |
+| `delete` | files; directories need `--recursive` |
 
 Locations are local paths or `host:path`, like `haven cp`. A host query must
 match exactly one host (no picker). Content comes from `--content` or stdin.
+For commands the file verbs can't cover there is `haven exec` (see
+[Running commands](#running-commands)).
 
 The commands are cautious by default: `create` won't replace a file without
 `--force`, `modify --old` needs the text to occur exactly once (or `--all`),
 `delete` won't remove a directory without `--recursive` and never the root or
-home directory, and writes are atomic. `tail` reads backwards from the end, so big logs
-are quick; `grep` streams the files and matches inside haven, so nothing runs
-on the server. Both, and `read`, unpack gzip files (rotated logs) by
-themselves. Changing files on a host whose
+home directory, and writes are atomic. `grep` streams the files and matches
+inside haven, so nothing runs on the server; `read`, `tail` and `grep` unpack
+gzip files (rotated logs) by themselves. Changing files on a host whose
 environment is `production` is refused unless you pass `--allow-production`;
-reading and listing are always allowed.
+reading, searching and listing are always allowed.
 
 ### Storage
 
