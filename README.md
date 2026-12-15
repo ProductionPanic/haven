@@ -62,6 +62,7 @@ haven add ssh <user@host>  add a host straight from an ssh destination, named af
 haven edit <query> [flags] edit a host; without field flags an interactive form opens
 haven rm <query>           remove a host (asks for confirmation unless --yes)
 haven check [query]        check that ssh logins still work (--tag, --json; exit status 1 on failure)
+haven trust <query>        show a host's keys next to known_hosts; --fingerprint replaces a changed key
 haven files [query]        two-pane file manager (local ↔ host)
 haven cp <src>... <dst>    copy files, e.g. haven cp ./dump.sql acme:/tmp/
 haven file <verb> <loc>    list, read, create, modify and delete single files, locally or on a host (for scripts and LLMs)
@@ -86,6 +87,19 @@ last result is kept in the database.
 
 - `haven check` checks every host (or the ones matching a query or `--tag`),
   prints a table and exits with status 1 when one fails, so it works from cron.
+- When a check fails on the host key, `haven check` shows the keys the
+  server offers, the known_hosts entries they were compared with (file and
+  line), the name ssh looked up (`[host]:2222` for another port, or a
+  `HostKeyAlias`) and the ssh command. haven uses the system `ssh`, so it
+  reads the same `~/.ssh/config` and known_hosts. A different answer from
+  plain `ssh alias` usually means the alias points elsewhere or uses
+  another port.
+- `--accept-new` (on `check`, `file`, `cp` and `exec`) adds a key that
+  isn't known yet, like `StrictHostKeyChecking=accept-new`. It never
+  accepts a changed key. For that, check the new fingerprint with whoever
+  runs the server, then run `haven trust <host> --fingerprint SHA256:…`. It
+  refuses unless the server offers exactly that key, and keeps the old
+  file as `known_hosts.old`.
 - `haven add` and `haven edit` try the connection after saving and warn when
   it fails. The host is saved either way; `--no-check` skips the check.
 - The host manager checks every host that wasn't checked in the last 5 minutes

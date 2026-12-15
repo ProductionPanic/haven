@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/ProductionPanic/haven/v2/internal/check"
+	"github.com/ProductionPanic/haven/v2/internal/hostkey"
 	"github.com/ProductionPanic/haven/v2/internal/match"
 	"github.com/ProductionPanic/haven/v2/internal/store"
 )
@@ -25,7 +26,11 @@ func (a *app) runner() check.Runner {
 
 // checkHosts checks hosts over ssh and saves the results.
 func (a *app) checkHosts(ctx context.Context, hosts []store.Host) ([]store.Check, error) {
-	results := check.Hosts(ctx, a.runner(), hosts, time.Now)
+	withPolicy := make([]store.Host, len(hosts))
+	for i, h := range hosts {
+		withPolicy[i] = a.withPolicy(h)
+	}
+	results := check.Hosts(ctx, a.runner(), withPolicy, time.Now)
 	for i, h := range hosts {
 		if err := a.store.SaveCheck(ctx, h.ID, results[i]); err != nil {
 			return nil, err
@@ -82,7 +87,16 @@ every host that matches. Exits with status 1 when any check fails.`,
 					failed++
 				}
 			}
-			if err := printChecks(cmd.OutOrStdout(), hosts, asJSON); err != nil {
+			// Explain host key failures: what the server offers, what
+			// known_hosts has and under which name ssh looked.
+			keys := map[int64]*hostkey.Report{}
+			for _, h := range hosts {
+				if h.Check != nil && !h.Check.OK && hostkey.Failure(h.Check.Error) {
+					r := a.diagnoseHostKey(cmd.Context(), h)
+					keys[h.ID] = &r
+				}
+			}
+			if err := printChecks(cmd.OutOrStdout(), hosts, keys, asJSON); err != nil {
 				return err
 			}
 			if failed > 0 {
@@ -93,18 +107,27 @@ every host that matches. Exits with status 1 when any check fails.`,
 	}
 	cmd.Flags().StringVarP(&tag, "tag", "t", "", "only hosts with this tag")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "output JSON")
+	a.addAcceptNew(cmd.Flags())
 	cmd.RegisterFlagCompletionFunc("tag", a.completeTags)
 	return cmd
 }
 
-func printChecks(out io.Writer, hosts []store.Host, asJSON bool) error {
+// checkOutput is a host in "haven check --json", with the host key
+// diagnosis when the check failed on the host key.
+type checkOutput struct {
+	store.Host
+	HostKey *hostkey.Report `json:"host_key,omitempty"`
+}
+
+func printChecks(out io.Writer, hosts []store.Host, keys map[int64]*hostkey.Report, asJSON bool) error {
 	if asJSON {
-		if hosts == nil {
-			hosts = []store.Host{}
+		res := make([]checkOutput, 0, len(hosts))
+		for _, h := range hosts {
+			res = append(res, checkOutput{Host: h, HostKey: keys[h.ID]})
 		}
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
-		return enc.Encode(hosts)
+		return enc.Encode(res)
 	}
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "NAME\tTARGET\tSTATUS\tERROR")
@@ -115,5 +138,16 @@ func printChecks(out io.Writer, hosts []store.Host, asJSON bool) error {
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", h.Name, h.Target(), check.Status(h.Check), dash(errText))
 	}
-	return tw.Flush()
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	for _, h := range hosts {
+		if r := keys[h.ID]; r != nil {
+			fmt.Fprintf(out, "\n%s", hostkey.Describe(h.Name, *r))
+			if r.Status == hostkey.StatusChanged {
+				fmt.Fprintf(out, "  to trust a key:   haven trust %s --fingerprint <the one you checked>\n", h.Name)
+			}
+		}
+	}
+	return nil
 }

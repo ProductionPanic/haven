@@ -106,7 +106,7 @@ func dialError(h store.Host, sftpErr, waitErr error, stderr string) error {
 	case strings.Contains(msg, "Permission denied"):
 		hint = " (is your key loaded in the agent?)"
 	case strings.Contains(msg, "Host key verification failed"):
-		hint = fmt.Sprintf(` (connect once with "haven ssh %s" to accept the host key)`, h.Name)
+		hint = fmt.Sprintf(` (run "haven check %s" to compare the server's key with known_hosts)`, h.Name)
 	case strings.Contains(msg, "subsystem request failed"):
 		hint = " (the server has SFTP disabled)"
 	}

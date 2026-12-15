@@ -209,6 +209,19 @@ artisan, wp-cli, git, composer/npm, a deploy script, a database dump. Use
 - Don't run `haven` without arguments or `haven files`: those open
   full-screen UIs that need a human.
 
+- **Host key failures** ("Host key verification failed"): run
+  `haven check <host>`. It shows what the server offers, what
+  known_hosts has (file and line) and which name ssh looked up there
+  (`host_key` in `--json`).
+  - Status `unknown` (a server haven never connected to): add
+    `--accept-new` to `check`, `file`, `cp` or `exec`. It only adds keys
+    that aren't known yet.
+  - Status `changed`: **stop and tell the user**, with both fingerprints.
+    A changed key can be a reinstalled server or an attack. Never run
+    `haven trust --fingerprint` yourself with the fingerprint from this
+    output; the user must check it with whoever runs the server, and run
+    it or tell you the fingerprint they checked.
+
 ## 5. Typical workflows
 
 **Edit a setting on a server**
