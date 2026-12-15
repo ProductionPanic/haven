@@ -17,6 +17,8 @@ import (
 type serverInfo struct {
 	Name       string     `json:"name"`
 	Target     string     `json:"target"`
+	User       string     `json:"user"` // "" when ssh picks the user (~/.ssh/config or the local name)
+	Hostname   string     `json:"hostname"`
 	Port       int        `json:"port"`
 	Production bool       `json:"production"`
 	Env        string     `json:"environment,omitempty"`
@@ -37,6 +39,8 @@ func newServerInfo(h store.Host) serverInfo {
 	s := serverInfo{
 		Name:       h.Name,
 		Target:     h.Target(),
+		User:       h.User,
+		Hostname:   h.Hostname,
 		Port:       port,
 		Production: theme.IsProduction(h.Environment),
 		Env:        h.Environment,

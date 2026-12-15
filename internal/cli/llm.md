@@ -14,12 +14,25 @@ Prints a JSON array. Fields that matter:
 
 - `name`: the server's name. Use it as `name:` in front of a path.
 - `file_prefix`: that prefix, ready to paste (`acme:`).
+- `user`, `hostname`, `port`: the login, as separate fields (`target` is
+  `user@hostname`). `user` is empty when ssh picks it.
 - `production`: true for production hosts. Changing files there is guarded
   (see "Safety").
 - `remote_path`: the site or project directory on the server, when set.
 - `notes`, `tags`: context the user wrote down.
 - `ssh_ok`: result of the last login check; `null` means never checked,
   `false` means logging in failed (see `check_error`).
+
+If you need the login for a tool haven doesn't cover, don't parse JSON in
+a pipe; ask haven directly:
+
+```
+haven get acme --format '{{.User}}@{{.Hostname}}:{{.Port}}'
+```
+
+`haven get acme` alone prints `user@host`. A plain `ssh user@host` can still
+differ from haven's own connection when the host has a jump host, a key or
+extra ssh options, so prefer haven's commands when they do the job.
 
 A query must match exactly one host. If it matches several, haven fails and
 lists them; use the exact `name` instead.
@@ -42,6 +55,9 @@ they print the reason to stderr and exit with status 1.
 ```
 haven file list acme:/var/www/site [--json]
 ```
+
+With `--json` every entry has `type`, `size`, `mode` (permissions),
+`modified` (full timestamp) and `link`, so you don't need `ls -la` over ssh.
 
 ### Read a file
 
