@@ -65,6 +65,7 @@ haven check [query]        check that ssh logins still work (--tag, --json; exit
 haven files [query]        two-pane file manager (local ↔ host)
 haven cp <src>... <dst>    copy files, e.g. haven cp ./dump.sql acme:/tmp/
 haven file <verb> <loc>    list, read, create, modify and delete single files, locally or on a host (for scripts and LLMs)
+haven exec <host> -- <cmd> run a command over ssh (--json, --timeout; production needs --allow-production)
 haven servers [query]      list the hosts as JSON (for scripts and LLMs)
 haven llm                  print a guide on using haven, written for LLMs
 haven import <file>        import TOML or a plain-text "name | user@host" list
@@ -193,6 +194,13 @@ haven file modify acme:/tmp/hello.txt --old hello --new goodbye
 haven file modify acme:/tmp/hello.txt --append --content '!'
 haven file delete acme:/tmp/hello.txt
 ```
+
+For anything the file commands can't do, `haven exec acme -- php artisan about`
+runs a command over ssh without a terminal: in a bash login shell that also
+loads nvm, starting in the host's remote path, with stdin passed on and
+haven exiting with the command's status (`--json` captures stdout, stderr and
+the exit code; `--timeout` stops it). Any command can change things, so on a
+production host it needs `--allow-production`.
 
 Locations are local paths or `host:path`, like `haven cp`. A host query must
 match exactly one host (no picker). Content comes from `--content` or stdin.

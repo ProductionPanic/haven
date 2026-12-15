@@ -167,6 +167,30 @@ deleted. The filesystem root and the home directory are never deleted.
 (`haven rm` is something else: it removes a server from haven's list. Don't
 use it unless the user asks.)
 
+### Run a command
+
+```
+haven exec acme -- git status --short
+haven exec acme -- php artisan about --only=environment
+haven exec --cwd /tmp acme -- 'ls -la | head'
+haven exec --json --timeout 5m acme -- npm ci
+haven exec acme -- php < script.php        # stdin is passed on
+```
+
+Runs over ssh without a terminal, in a bash login shell that also loads nvm
+(so `node`/`npm` work), starting in the host's `remote_path` (or the login
+directory; `--cwd` picks another). The words after `--` are joined with
+spaces and run by bash, like ssh. haven's own flags go before the host.
+haven exits with the command's status: 124 when `--timeout` stopped it,
+255 when ssh couldn't connect. With `--json`: `exit_code`, `stdout`,
+`stderr` (1 MiB each, then `truncated`), `duration_ms`, `timed_out`.
+
+**Prefer the `file` commands** whenever they can do the job: reading,
+searching and editing through them is safer (atomic writes, `--old` must be
+unique, nothing runs on the server). Use `exec` for what they can't do:
+artisan, wp-cli, git, composer/npm, a deploy script, a database dump. Use
+`--timeout` for anything that might hang or wait for input.
+
 ## 4. Safety
 
 - Writes are atomic: data goes to `name.haven-part` and replaces the file
@@ -175,6 +199,11 @@ use it unless the user asks.)
   message unless you add `--allow-production`. Only add that flag when the
   user explicitly asked for a change on that production server; say which
   server and file you are changing first.
+- `exec` can change anything, so it is treated as a write: on a production
+  host it fails unless you add `--allow-production`, with the same rule:
+  only when the user asked for that command on that server. Before a
+  risky change (a migration, an import), offer a backup first, e.g. a
+  database dump.
 - Never guess a server name or path. List first (`haven servers`,
   `haven file list`), then read, then change.
 - Don't run `haven` without arguments or `haven files`: those open
