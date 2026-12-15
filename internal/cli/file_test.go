@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ProductionPanic/haven/v2/internal/hostkey"
 	"github.com/ProductionPanic/haven/v2/internal/store"
 	"github.com/ProductionPanic/haven/v2/internal/vfs"
 	"github.com/ProductionPanic/haven/v2/internal/vfs/vfstest"
@@ -22,6 +23,8 @@ type env struct {
 	dir     string
 	db      string
 	execRun execRunner // used by "haven exec"
+	keyRun  hostkey.Runner
+	dialed  []store.Host // hosts passed to dial
 }
 
 func newEnv(t *testing.T) *env {
@@ -38,9 +41,11 @@ func newEnv(t *testing.T) *env {
 func (e *env) runIn(stdin string, args ...string) (string, string, error) {
 	e.t.Helper()
 	a := &app{
-		checkRun: fakeSSH,
-		execRun:  e.execRun,
+		checkRun:   fakeSSH,
+		execRun:    e.execRun,
+		hostKeyRun: e.keyRun,
 		dial: func(_ context.Context, h store.Host) (*vfs.RemoteFS, error) {
+			e.dialed = append(e.dialed, h)
 			return vfstest.NewRemote(e.t), nil
 		},
 	}
@@ -461,7 +466,7 @@ func TestLLMGuide(t *testing.T) {
 			t.Errorf("the guide doesn't mention \"haven file %s\"", c.Name())
 		}
 	}
-	for _, want := range []string{"haven servers", "--allow-production", "host:path", "haven cp", "haven get", "--format", "haven exec"} {
+	for _, want := range []string{"haven servers", "--allow-production", "host:path", "haven cp", "haven get", "--format", "haven exec", "haven trust", "--accept-new"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the guide doesn't mention %q", want)
 		}

@@ -14,8 +14,10 @@ import (
 	"charm.land/fang/v2"
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/ProductionPanic/haven/v2/internal/check"
+	"github.com/ProductionPanic/haven/v2/internal/hostkey"
 	"github.com/ProductionPanic/haven/v2/internal/match"
 	"github.com/ProductionPanic/haven/v2/internal/sshx"
 	"github.com/ProductionPanic/haven/v2/internal/store"
@@ -30,6 +32,10 @@ type app struct {
 	store    *store.Store
 	checkRun check.Runner // nil means check.SSH
 	execRun  execRunner   // nil means runSSH
+	// hostKeyRun runs ssh -G and ssh-keyscan; nil means hostkey.Exec.
+	hostKeyRun hostkey.Runner
+	// acceptNew adds StrictHostKeyChecking=accept-new to ssh calls.
+	acceptNew bool
 	// dial opens an SFTP session to a host; nil means sshx.DialSFTP.
 	dial func(context.Context, store.Host) (*vfs.RemoteFS, error)
 }
@@ -103,6 +109,7 @@ one of the subcommands.`,
 		a.rmCmd(),
 		a.checkCmd(),
 		a.execCmd(),
+		a.trustCmd(),
 		a.importCmd(),
 		a.exportCmd(),
 		a.cpCmd(),
@@ -117,7 +124,7 @@ one of the subcommands.`,
 // reserved reports whether name collides with a subcommand.
 func reserved(name string) bool {
 	switch strings.ToLower(name) {
-	case "ssh", "get", "ls", "add", "edit", "rm", "import", "export", "completion", "help", "ui", "files", "cp", "man", "check", "file", "servers", "llm", "exec":
+	case "ssh", "get", "ls", "add", "edit", "rm", "import", "export", "completion", "help", "ui", "files", "cp", "man", "check", "file", "servers", "llm", "exec", "trust":
 		return true
 	}
 	return false
@@ -207,8 +214,40 @@ func (a *app) resolveStrict(ctx context.Context, query string) (store.Host, erro
 	return store.Host{}, ambiguousError(query, matches)
 }
 
+// withPolicy applies --accept-new to h. The option goes after the host's
+// own extra args, so a host that sets StrictHostKeyChecking keeps it (ssh
+// uses the first value it sees).
+func (a *app) withPolicy(h store.Host) store.Host {
+	if a.acceptNew {
+		h.ExtraArgs = strings.TrimSpace(h.ExtraArgs + " -o StrictHostKeyChecking=accept-new")
+	}
+	return h
+}
+
+func (a *app) addAcceptNew(f *pflag.FlagSet) {
+	f.BoolVar(&a.acceptNew, "accept-new", false, "add a host key that isn't in known_hosts yet (never accepts a changed key)")
+}
+
+func (a *app) keyRunner() hostkey.Runner {
+	if a.hostKeyRun != nil {
+		return a.hostKeyRun
+	}
+	return hostkey.Exec
+}
+
+// diagnoseHostKey compares h's host key with known_hosts.
+func (a *app) diagnoseHostKey(ctx context.Context, h store.Host) hostkey.Report {
+	h = a.withPolicy(h)
+	opts, err := sshx.Options(h)
+	if err != nil {
+		return hostkey.Report{Status: hostkey.StatusError, Error: err.Error()}
+	}
+	return hostkey.Diagnose(ctx, a.keyRunner(), opts, h.Target())
+}
+
 // dialHost opens an SFTP session to h.
 func (a *app) dialHost(ctx context.Context, h store.Host) (*vfs.RemoteFS, error) {
+	h = a.withPolicy(h)
 	if a.dial != nil {
 		return a.dial(ctx, h)
 	}

@@ -94,6 +94,9 @@ func fakeSSH(_ context.Context, args []string) error {
 		if strings.Contains(a, "down") {
 			return errors.New("Connection refused")
 		}
+		if strings.Contains(a, "rekeyed") {
+			return errors.New("Host key verification failed.")
+		}
 	}
 	return nil
 }

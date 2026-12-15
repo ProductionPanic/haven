@@ -133,7 +133,7 @@ ssh could not connect or log in.`,
 			if !cmd.Flags().Changed("cwd") {
 				dir = h.RemotePath
 			}
-			sshArgs, err := sshx.RunArgs(h, dir, command)
+			sshArgs, err := sshx.RunArgs(a.withPolicy(h), dir, command)
 			if err != nil {
 				return err
 			}
@@ -193,6 +193,7 @@ ssh could not connect or log in.`,
 	f.DurationVar(&timeout, "timeout", 0, "stop the command after this long, e.g. 30s or 5m (default: no limit)")
 	f.BoolVar(&allowProd, "allow-production", false, "allow running on a production host")
 	f.BoolVar(&asJSON, "json", false, "output JSON (exit_code, stdout, stderr, duration_ms, timed_out)")
+	a.addAcceptNew(f)
 	return cmd
 }
 

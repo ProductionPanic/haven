@@ -176,6 +176,7 @@ interrupted copy never leaves a half-written file in place.`,
 			return a.copy(cmd.Context(), cmd.ErrOrStderr(), args[:len(args)-1], args[len(args)-1], policy, workers)
 		},
 	}
+	a.addAcceptNew(cmd.Flags())
 	cmd.Flags().BoolVarP(&overwrite, "overwrite", "f", false, "overwrite existing files")
 	cmd.Flags().BoolVar(&skip, "skip", false, "skip existing files")
 	cmd.Flags().BoolVarP(&newer, "newer", "u", false, "overwrite only if the source is newer")

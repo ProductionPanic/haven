@@ -54,6 +54,7 @@ files on a host whose environment is "production" needs --allow-production.`,
   haven file modify acme:/tmp/hello.txt --old hello --new goodbye
   haven file delete acme:/tmp/hello.txt`,
 	}
+	a.addAcceptNew(cmd.PersistentFlags())
 	cmd.AddCommand(
 		a.fileListCmd(),
 		a.fileReadCmd(),
