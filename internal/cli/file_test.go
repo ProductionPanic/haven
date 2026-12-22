@@ -26,6 +26,7 @@ type env struct {
 	keyRun  hostkey.Runner
 	dialed  []store.Host // hosts passed to dial
 	upgrade *upgradeDeps
+	noTTY   bool // pretend there is no terminal to ask questions on
 }
 
 func newEnv(t *testing.T) *env {
@@ -50,6 +51,9 @@ func (e *env) runIn(stdin string, args ...string) (string, string, error) {
 			e.dialed = append(e.dialed, h)
 			return vfstest.NewRemote(e.t), nil
 		},
+	}
+	if e.noTTY {
+		a.interactive = func() bool { return false }
 	}
 	defer a.close()
 	root := a.rootCmd()
@@ -468,7 +472,7 @@ func TestLLMGuide(t *testing.T) {
 			t.Errorf("the guide doesn't mention \"haven file %s\"", c.Name())
 		}
 	}
-	for _, want := range []string{"haven servers", "--allow-production", "host:path", "haven cp", "haven get", "--format", "haven exec", "haven trust", "--accept-new", "haven upgrade"} {
+	for _, want := range []string{"haven servers", "--allow-production", "host:path", "haven cp", "haven get", "--format", "haven exec", "haven trust", "--accept-new", "haven upgrade", "haven servers --here", "haven link"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the guide doesn't mention %q", want)
 		}
@@ -476,7 +480,7 @@ func TestLLMGuide(t *testing.T) {
 }
 
 func TestReservedNames(t *testing.T) {
-	for _, n := range []string{"file", "servers", "llm"} {
+	for _, n := range []string{"file", "servers", "llm", "link"} {
 		if !reserved(n) {
 			t.Errorf("%q should be reserved", n)
 		}

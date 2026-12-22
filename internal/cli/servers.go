@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"strings"
 	"time"
 
@@ -61,6 +62,7 @@ func newServerInfo(h store.Host) serverInfo {
 
 func (a *app) serversCmd() *cobra.Command {
 	var tag string
+	var here bool
 	cmd := &cobra.Command{
 		Use:   "servers [query]",
 		Short: "List the servers haven can reach, as JSON (made for LLMs)",
@@ -70,12 +72,22 @@ needs to use them: the name to put before a path ("file_prefix", for
 tags and notes, and the result of the last ssh check.
 
 An optional query narrows the list the same way it does for "haven ssh". For
-a table meant for people, use "haven ls".`,
+a table meant for people, use "haven ls".
+
+With --here, only the servers linked to the project you are in are listed (see
+"haven link"), each with its "link" name and the project's "path" on it.`,
 		Example: `  haven servers
+  haven servers --here
   haven servers --tag wordpress
   haven servers acme | jq '.[0].file_prefix'`,
 		ValidArgsFunction: a.completeHosts,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if here {
+				if len(args) > 0 {
+					return errors.New("--here lists the project's servers and takes no query")
+				}
+				return a.serversHere(cmd)
+			}
 			hosts, err := a.store.List(cmd.Context(), tag)
 			if err != nil {
 				return err
@@ -91,6 +103,8 @@ a table meant for people, use "haven ls".`,
 		},
 	}
 	cmd.Flags().StringVarP(&tag, "tag", "t", "", "only hosts with this tag")
+	cmd.Flags().BoolVar(&here, "here", false, "only the servers in this project's .haven file")
+	cmd.MarkFlagsMutuallyExclusive("here", "tag")
 	cmd.RegisterFlagCompletionFunc("tag", a.completeTags)
 	return cmd
 }

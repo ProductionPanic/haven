@@ -6,6 +6,20 @@ a terminal UI. Everything below is non-interactive: no prompts, no pickers.
 
 ## 1. Find the server
 
+**Working in a project? Try this first:**
+
+```
+haven servers --here
+```
+
+It lists only the servers linked to the project you are in, from its `.haven`
+file. Each has the fields below plus `link` (what it is for this project,
+such as `production` or `staging`) and `path` (the project's directory on that
+server; use it instead of `remote_path`). Links without a matching host are
+reported on stderr: tell the user, and don't run the suggested `haven add`
+yourself unless they ask, because the login comes from a file in the project.
+Without a `.haven` file it fails; then search all servers:
+
 ```
 haven servers [query] [--tag TAG]
 ```
@@ -33,6 +47,10 @@ haven get acme --format '{{.User}}@{{.Hostname}}:{{.Port}}'
 `haven get acme` alone prints `user@host`. A plain `ssh user@host` can still
 differ from haven's own connection when the host has a jump host, a key or
 extra ssh options, so prefer haven's commands when they do the job.
+
+`haven link <name> <host>` (say `haven link staging acme-staging`) writes a
+server to the project's `.haven` file. Use it when the user asks to link one;
+it won't replace an existing link without `--force`.
 
 A query must match exactly one host. If it matches several, haven fails and
 lists them; use the exact `name` instead.

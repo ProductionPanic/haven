@@ -54,6 +54,7 @@ internal/check/      "does the ssh login still work" checks
 internal/vfs/        one file system interface for the local disk and SFTP
 internal/transfer/   the copy engine behind the file manager and `haven cp`
 internal/exchange/   TOML and ssh_config import/export
+internal/project/    `.haven` files, which link a project to its hosts
 internal/hostlist/   the plain-text "name | user@host" import format
 internal/tui/        Bubble Tea screens: hosts, files, hostform, picker, theme
 ```
