@@ -15,6 +15,7 @@ Go binary with a fuzzy-search TUI, built on your normal `ssh`, so your
 * **Script friendly:** the picker renders on stderr, so `ssh $(haven get foo)` only ever captures `user@host`.
 * **Files without a shell:** read, tail, grep (also `.gz` logs), hash, create and edit files on a host from the command line, with JSON output for scripts and LLMs.
 * **Commands on many hosts:** `haven exec --tag node -- 'nvm install 24'` runs on every tagged host, with a status table at the end.
+* **Project links:** a `.haven` file in a project says which host is its production and which its staging server.
 * **Production guard:** changes and commands on production hosts need `--allow-production`; reading is always allowed.
 * **Host key help:** when ssh rejects a host key, `haven check` shows which key the server offers and which one known_hosts expected.
 * **Self-upgrading:** `haven upgrade` updates haven through Homebrew or `go install`.
@@ -87,6 +88,8 @@ haven cp <src>... <dst>    copy files, e.g. haven cp ./dump.sql acme:/tmp/
 haven file <verb> <loc>    list, read, tail, grep, stat, hash, create, modify and delete files, locally or on a host
 haven exec <host> -- <cmd> run a command over ssh; --tag, a,b,c or --all for several hosts
 haven servers [query]      list the hosts as JSON (for scripts and LLMs)
+haven servers --here       only the servers linked to this project, from its .haven file
+haven link [name] [query]  link this project to a host, e.g. haven link staging acme-staging
 haven llm                  print a guide on using haven, written for LLMs
 haven upgrade              upgrade haven to the newest release (--check only reports)
 haven import <file>        import TOML or a plain-text "name | user@host" list
@@ -272,6 +275,40 @@ stops cleanly and lists what didn't run.
 running on the server may carry on: without a terminal, the server gets no
 hangup.
 
+### Linking a project to its servers
+
+`haven link` writes down which servers a project runs on, so you (and your
+coding assistant) don't have to search for them:
+
+```bash
+cd ~/code/acme-shop
+haven link production acme-shop
+haven link staging acme-staging --path /var/www/staging
+haven servers --here            # just these two, as JSON, from any subdirectory
+```
+
+This creates a `.haven` file that you can commit:
+
+```toml
+[production]
+host = "web@acme-shop.example"
+path = "/var/www/site"
+
+[staging]
+host = "web@staging.acme-shop.example:2222"
+path = "/var/www/staging"
+```
+
+- Names are up to you (`production-worker`, `shop-nl`). Add
+  `environment = "production"` (or `--env`) when the name doesn't say it.
+- The file contains logins and server paths, but never keys, jump hosts or ssh
+  options. Think twice before committing it to a public repository.
+- haven looks each login up in your own host list (same user, hostname and
+  port; the path decides between several) and never connects to one that is
+  only in the file. For a missing host it shows the `haven add` command.
+- `haven servers --here` marks a server as production when your host list or
+  the file says so. The file can't turn that off.
+
 ### Using haven from an LLM
 
 haven can be driven by an LLM or a script: nothing prompts and everything has
@@ -280,6 +317,7 @@ it, for instance with "Run `haven llm` to learn how to use haven" in
 `CLAUDE.md` or `AGENTS.md`.
 
 ```bash
+haven servers --here                            # the servers of this project (JSON)
 haven servers                                   # which hosts exist (JSON)
 haven file list acme:/var/www/site              # list a directory
 haven file read acme:wp-config.php --numbered   # --offset/--limit for big files

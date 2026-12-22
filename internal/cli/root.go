@@ -38,6 +38,9 @@ type app struct {
 	acceptNew bool
 	// upgrade is what "haven upgrade" talks to; nil means the real thing.
 	upgrade *upgradeDeps
+	// interactive reports whether haven can ask questions; nil means the
+	// real check.
+	interactive func() bool
 	// dial opens an SFTP session to a host; nil means sshx.DialSFTP.
 	dial func(context.Context, store.Host) (*vfs.RemoteFS, error)
 }
@@ -119,6 +122,7 @@ one of the subcommands.`,
 		a.filesCmd(),
 		a.fileCmd(),
 		a.serversCmd(),
+		a.linkCmd(),
 		a.llmCmd(),
 	)
 	return root
@@ -127,7 +131,7 @@ one of the subcommands.`,
 // reserved reports whether name collides with a subcommand.
 func reserved(name string) bool {
 	switch strings.ToLower(name) {
-	case "ssh", "get", "ls", "add", "edit", "rm", "import", "export", "completion", "help", "ui", "files", "cp", "man", "check", "file", "servers", "llm", "exec", "trust", "upgrade":
+	case "ssh", "get", "ls", "add", "edit", "rm", "import", "export", "completion", "help", "ui", "files", "cp", "man", "check", "file", "servers", "llm", "exec", "trust", "upgrade", "link":
 		return true
 	}
 	return false
