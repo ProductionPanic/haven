@@ -5,7 +5,9 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,13 +26,30 @@ type driver struct {
 	t    *testing.T
 	m    Model
 	msgs chan tea.Msg
+	// running counts the commands settle has to wait for.
+	running atomic.Int32
+}
+
+// openEnded reports whether cmd is one that only returns much later: the
+// status line's timer, a text field's blinking cursor, or the listener for
+// transfer events.
+func openEnded(cmd tea.Cmd) bool {
+	name := runtime.FuncForPC(reflect.ValueOf(cmd).Pointer()).Name()
+	return strings.Contains(name, "Tick") || strings.Contains(name, "waitEngine") || strings.Contains(name, "Blink") || strings.Contains(name, "/cursor.")
 }
 
 func (d *driver) exec(cmd tea.Cmd) {
 	if cmd == nil {
 		return
 	}
+	wait := !openEnded(cmd)
+	if wait {
+		d.running.Add(1)
+	}
 	go func() {
+		if wait {
+			defer d.running.Add(-1) // after its message or batch is queued
+		}
 		msg := cmd()
 		if batch, ok := msg.(tea.BatchMsg); ok {
 			for _, c := range batch {
@@ -44,8 +63,11 @@ func (d *driver) exec(cmd tea.Cmd) {
 	}()
 }
 
+// settle feeds messages to the model until every command is done and nothing
+// has happened for a moment.
 func (d *driver) settle() {
 	d.t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
 	for {
 		select {
 		case msg := <-d.msgs:
@@ -53,7 +75,12 @@ func (d *driver) settle() {
 			d.m, cmd = d.m.Update(msg)
 			d.exec(cmd)
 		case <-time.After(100 * time.Millisecond):
-			return
+			if d.running.Load() == 0 {
+				return
+			}
+			if time.Now().After(deadline) {
+				d.t.Fatal("a command is still running after 20s")
+			}
 		}
 	}
 }
