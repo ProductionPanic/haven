@@ -8,12 +8,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/ProductionPanic/haven/v2/internal/store"
 	"github.com/ProductionPanic/haven/v2/internal/transfer"
+	"github.com/ProductionPanic/haven/v2/internal/tui/theme"
 	"github.com/ProductionPanic/haven/v2/internal/vfs"
 )
 
@@ -61,16 +63,11 @@ type connections struct {
 	// guard (optional) vets a host before haven connects to it.
 	guard func(store.Host) error
 	byID  map[int64]*vfs.RemoteFS
-	names map[string]resolvedHost
-}
-
-type resolvedHost struct {
-	fs   *vfs.RemoteFS
-	host store.Host
+	hosts map[string]store.Host // by query
 }
 
 func newConnections(ctx context.Context, a *app) *connections {
-	return &connections{a: a, ctx: ctx, byID: map[int64]*vfs.RemoteFS{}, names: map[string]resolvedHost{}}
+	return &connections{a: a, ctx: ctx, byID: map[int64]*vfs.RemoteFS{}, hosts: map[string]store.Host{}}
 }
 
 func (c *connections) fs(loc location) (vfs.FS, string, error) {
@@ -78,50 +75,52 @@ func (c *connections) fs(loc location) (vfs.FS, string, error) {
 	return t.fs, t.path, err
 }
 
+// host looks up a host query without connecting, asking at most once.
+func (c *connections) host(query string) (store.Host, error) {
+	if h, ok := c.hosts[query]; ok {
+		return h, nil
+	}
+	resolve := c.a.resolve
+	if c.strict {
+		resolve = c.a.resolveStrict
+	}
+	h, err := resolve(c.ctx, query)
+	if err == nil && c.guard != nil {
+		err = c.guard(h)
+	}
+	if err != nil {
+		return store.Host{}, err
+	}
+	c.hosts[query] = h
+	return h, nil
+}
+
 func (c *connections) target(loc location) (target, error) {
 	if loc.query == "" {
 		p, err := filepath.Abs(expandHome(loc.path))
 		return target{fs: vfs.LocalFS{}, path: p}, err
 	}
-	rh, ok := c.names[loc.query]
+	host, err := c.host(loc.query)
+	if err != nil {
+		return target{}, err
+	}
+	r, ok := c.byID[host.ID]
 	if !ok {
-		var h store.Host
-		var err error
-		if c.strict {
-			h, err = c.a.resolveStrict(c.ctx, loc.query)
-		} else {
-			h, err = c.a.resolve(c.ctx, loc.query)
-		}
-		if err != nil {
+		if r, err = c.a.dialHost(c.ctx, host); err != nil {
 			return target{}, err
 		}
-		if c.guard != nil {
-			if err := c.guard(h); err != nil {
-				return target{}, err
-			}
-		}
-		r, ok := c.byID[h.ID]
-		if !ok {
-			if r, err = c.a.dialHost(c.ctx, h); err != nil {
-				return target{}, err
-			}
-			c.byID[h.ID] = r
-			_ = c.a.store.MarkUsed(c.ctx, h.ID)
-		}
-		rh = resolvedHost{fs: r, host: h}
-		c.names[loc.query] = rh
+		c.byID[host.ID] = r
+		_ = c.a.store.MarkUsed(c.ctx, host.ID)
 	}
-	host := rh.host
-	t := target{fs: rh.fs, host: &host}
+	t := target{fs: r, host: &host}
 	p := loc.path
-	var err error
 	if isAlias(loc.query) {
 		p = aliasPath(host, p)
-		if t.project, err = rh.fs.Resolve(host.RemotePath); err != nil {
+		if t.project, err = r.Resolve(host.RemotePath); err != nil {
 			return target{}, err
 		}
 	}
-	t.path, err = rh.fs.Resolve(p)
+	t.path, err = r.Resolve(p)
 	return t, err
 }
 
@@ -155,7 +154,7 @@ func (a *app) completeLocations(cmd *cobra.Command, args []string, toComplete st
 }
 
 func (a *app) cpCmd() *cobra.Command {
-	var overwrite, skip, newer, rename bool
+	var overwrite, skip, newer, rename, allowProd bool
 	var workers int
 	cmd := &cobra.Command{
 		Use:   "cp <source>... <destination>",
@@ -164,6 +163,9 @@ func (a *app) cpCmd() *cobra.Command {
 locations. Remote paths are relative to the login directory unless they
 start with "/"; with an @name from the project's .haven file ("haven link")
 they are relative to the project's directory. Transfers go over ssh using the same config as connecting.
+
+Copying to a host whose environment is "production" is refused unless you
+pass --allow-production. Copying from one is always allowed.
 
 Files are written as name.haven-part and renamed when complete, so an
 interrupted copy never leaves a half-written file in place.`,
@@ -186,7 +188,7 @@ interrupted copy never leaves a half-written file in place.`,
 			case rename:
 				policy = transfer.RenameNew
 			}
-			return a.copy(cmd.Context(), cmd.ErrOrStderr(), args[:len(args)-1], args[len(args)-1], policy, workers)
+			return a.copy(cmd.Context(), cmd.ErrOrStderr(), args[:len(args)-1], args[len(args)-1], policy, workers, allowProd)
 		},
 	}
 	a.addAcceptNew(cmd.Flags())
@@ -194,15 +196,31 @@ interrupted copy never leaves a half-written file in place.`,
 	cmd.Flags().BoolVar(&skip, "skip", false, "skip existing files")
 	cmd.Flags().BoolVarP(&newer, "newer", "u", false, "overwrite only if the source is newer")
 	cmd.Flags().BoolVar(&rename, "rename", false, `keep both, writing "name (1).ext"`)
+	cmd.Flags().BoolVar(&allowProd, "allow-production", false, "allow copying to a production host")
 	cmd.Flags().BoolP("recursive", "r", true, "accepted for scp compatibility; directories are always copied recursively")
 	cmd.Flags().IntVarP(&workers, "jobs", "j", 4, "files copied in parallel")
 	cmd.MarkFlagsMutuallyExclusive("overwrite", "skip", "newer", "rename")
 	return cmd
 }
 
-func (a *app) copy(ctx context.Context, out io.Writer, srcArgs []string, dstArg string, policy transfer.Policy, workers int) error {
+func (a *app) copy(ctx context.Context, out io.Writer, srcArgs []string, dstArg string, policy transfer.Policy, workers int, allowProd bool) error {
 	conns := newConnections(ctx, a)
 	defer conns.close()
+
+	// Look up every host first, so a refusal comes before any connection.
+	for i, arg := range append(slices.Clone(srcArgs), dstArg) {
+		loc := parseLocation(arg)
+		if loc.query == "" {
+			continue
+		}
+		h, err := conns.host(loc.query)
+		if err != nil {
+			return err
+		}
+		if i == len(srcArgs) && !allowProd && theme.IsProduction(h.Environment) {
+			return fmt.Errorf("%s is a production host; pass --allow-production to copy files to it, but only when the user asked for it", h.Name)
+		}
+	}
 
 	// All sources must live on the same file system.
 	var srcFS vfs.FS

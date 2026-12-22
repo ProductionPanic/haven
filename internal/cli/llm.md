@@ -246,10 +246,10 @@ artisan, wp-cli, git, composer/npm, a deploy script, a database dump. Use
 
 - Writes are atomic: data goes to `name.haven-part` and replaces the file
   only when complete.
-- `create`, `modify` and `delete` on a **production** host fail with a clear
-  message unless you add `--allow-production`. Only add that flag when the
-  user explicitly asked for a change on that production server; say which
-  server and file you are changing first.
+- `create`, `modify` and `delete` on a **production** host, and `haven cp` to
+  one, fail with a clear message unless you add `--allow-production`. Only
+  add that flag when the user explicitly asked for a change on that production
+  server; say which server and file you are changing first.
 - `exec` can change anything, so it is treated as a write: on a production
   host it fails unless you add `--allow-production`, with the same rule:
   only when the user asked for that command on that server. Before a
@@ -292,8 +292,9 @@ haven cp acme:/var/www/site/wp-config.php ./backup/
 ```
 
 Without `--overwrite`, `--skip`, `--newer` or `--rename`, `cp` skips files that
-already exist and fails when it has no terminal to ask. `cp` has no production
-guard of its own, so only copy to a production host when the user asked.
+already exist and fails when it has no terminal to ask. Copying **to** a
+production host fails unless you add `--allow-production`; copying from one is
+always allowed.
 
 **Check that servers are reachable**
 

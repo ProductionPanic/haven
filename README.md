@@ -224,6 +224,9 @@ haven cp acme:/var/www/site/wp-config.php .
 haven cp --newer ./theme acme:wp-content/themes/
 ```
 
+Copying to a production host needs `--allow-production`; copying from one
+doesn't.
+
 Transfers run over your normal `ssh` (same `~/.ssh/config`, keys and agent,
 including 1Password's SSH agent) using the SFTP subsystem, with several files
 in flight at once. Files are written as `name.haven-part` and only renamed
@@ -323,8 +326,8 @@ haven cp @production:.env ./.env.production
   port; the path decides between several) and never connects to one that is
   only in the file. For a missing host it shows the `haven add` command.
 - A link counts as production when your host list or the file says so, so
-  `haven exec @production` and changing files on it need `--allow-production`.
-  The file can't turn that off. (`haven cp` has no such guard.)
+  `haven exec @production`, changing files on it and copying to it need
+  `--allow-production`. The file can't turn that off.
 
 ### Using haven from an LLM
 
