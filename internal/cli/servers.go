@@ -88,6 +88,9 @@ With --here, only the servers linked to the project you are in are listed (see
 				}
 				return a.serversHere(cmd)
 			}
+			if err := rejectAlias(strings.Join(args, " ")); err != nil {
+				return err
+			}
 			hosts, err := a.store.List(cmd.Context(), tag)
 			if err != nil {
 				return err

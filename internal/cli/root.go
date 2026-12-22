@@ -86,12 +86,13 @@ recently you used them. Use "haven ssh <query>" when a host is named like
 one of the subcommands.`,
 		Example: `  haven                    # open the host manager
   haven acme               # connect to acme-shop.example
+  haven @staging           # connect to this project's staging server (see "haven link")
   haven get acme           # print web@server for use in scripts
   haven add                # add a host interactively
   haven check              # check that every ssh login still works
   scp dump.sql $(haven get acme):/tmp/`,
 		Args:              cobra.ArbitraryArgs,
-		ValidArgsFunction: a.completeHosts,
+		ValidArgsFunction: a.completeTargets,
 		SilenceUsage:      true,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			return a.open()
@@ -142,7 +143,7 @@ func (a *app) sshCmd() *cobra.Command {
 		Use:               "ssh <query>",
 		Short:             "Connect to a host (works even for hosts named like a subcommand)",
 		Args:              cobra.MinimumNArgs(1),
-		ValidArgsFunction: a.completeHosts,
+		ValidArgsFunction: a.completeTargets,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.connect(cmd.Context(), strings.Join(args, " "))
 		},
@@ -177,8 +178,12 @@ func (a *app) close() {
 }
 
 // resolve turns a query into a single host, opening the picker when the
-// query is empty or ambiguous.
+// query is empty or ambiguous. An alias (@name) gives the host as the
+// project uses it, see resolveAlias.
 func (a *app) resolve(ctx context.Context, query string) (store.Host, error) {
+	if isAlias(query) {
+		return a.resolveAlias(ctx, query)
+	}
 	hosts, err := a.store.List(ctx, "")
 	if err != nil {
 		return store.Host{}, err
@@ -207,6 +212,9 @@ func (a *app) resolve(ctx context.Context, query string) (store.Host, error) {
 // resolveStrict is resolve without any interaction: a query must match
 // exactly one host, otherwise the error lists the candidates.
 func (a *app) resolveStrict(ctx context.Context, query string) (store.Host, error) {
+	if isAlias(query) {
+		return a.resolveAlias(ctx, query)
+	}
 	hosts, err := a.store.List(ctx, "")
 	if err != nil {
 		return store.Host{}, err

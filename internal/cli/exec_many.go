@@ -55,6 +55,9 @@ func (a *app) selectHosts(ctx context.Context, args []string, o execOptions) ([]
 		return hosts, args, nil
 	}
 	if o.all {
+		if isAlias(args[0]) {
+			return nil, nil, errors.New("--all takes a search, not an @name; list several as @one,@two")
+		}
 		hosts, err := a.store.List(ctx, "")
 		if err != nil {
 			return nil, nil, err
@@ -66,7 +69,12 @@ func (a *app) selectHosts(ctx context.Context, args []string, o execOptions) ([]
 		return hosts, args[1:], nil
 	}
 	var hosts []store.Host
-	seen := map[int64]bool{}
+	// Two links can be two projects on one host, so the directory counts too.
+	type place struct {
+		id  int64
+		dir string
+	}
+	seen := map[place]int{}
 	for _, q := range strings.Split(args[0], ",") {
 		if q = strings.TrimSpace(q); q == "" {
 			continue
@@ -75,9 +83,13 @@ func (a *app) selectHosts(ctx context.Context, args []string, o execOptions) ([]
 		if err != nil {
 			return nil, nil, err
 		}
-		if !seen[h.ID] {
-			seen[h.ID] = true
+		at := place{h.ID, h.RemotePath}
+		i, dup := seen[at]
+		if !dup {
+			seen[at] = len(hosts)
 			hosts = append(hosts, h)
+		} else if theme.IsProduction(h.Environment) {
+			hosts[i].Environment = h.Environment // named twice: the strictest wins
 		}
 	}
 	if len(hosts) == 0 {

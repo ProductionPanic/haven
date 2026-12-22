@@ -169,6 +169,7 @@ end shows the status of every host. Exit status 1 when any host failed,
   haven exec acme --cwd /tmp -- 'ls -la | head'
   haven exec --json --timeout 2m acme -- npm ci
   haven exec acme -- php < import.php
+  haven exec @staging -- wp plugin list     # this project's server, see "haven link"
   haven exec --tag node --fail-fast -- 'nvm install 24 && node -v'
   haven exec --parallel 4 web1,web2,web3 -- uptime
   haven exec --all --json staging -- 'git -C ~/site log -1 --format=%h'`,
@@ -262,5 +263,5 @@ func (a *app) completeExecHost(cmd *cobra.Command, args []string, toComplete str
 	if len(args) > 0 {
 		return nil, cobra.ShellCompDirectiveDefault
 	}
-	return a.completeHosts(cmd, args, toComplete)
+	return a.completeTargets(cmd, args, toComplete)
 }

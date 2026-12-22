@@ -41,6 +41,9 @@ console), not from this output alone. For a key that isn't known yet,
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: a.completeHosts,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := rejectAlias(args[0]); err != nil {
+				return err
+			}
 			h, err := a.resolveStrict(cmd.Context(), args[0])
 			if err != nil {
 				return err

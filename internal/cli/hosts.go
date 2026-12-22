@@ -32,8 +32,9 @@ func (a *app) getCmd() *cobra.Command {
 stderr, so only the result ends up on stdout.`,
 		Example: `  ssh $(haven get acme)
   haven get acme --format '{{.User}}@{{.Hostname}}:{{.Port}}'
-  haven get acme --json | jq .remote_path`,
-		ValidArgsFunction: a.completeHosts,
+  haven get acme --json | jq .remote_path
+  haven get @staging         # from this project's .haven file`,
+		ValidArgsFunction: a.completeTargets,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var tmpl *template.Template
 			if format != "" {
@@ -291,6 +292,9 @@ func (a *app) editCmd() *cobra.Command {
 		Args:              cobra.MinimumNArgs(1),
 		ValidArgsFunction: a.completeHosts,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := rejectAlias(args[0]); err != nil {
+				return err
+			}
 			h, err := a.resolve(cmd.Context(), strings.Join(args, " "))
 			if errors.Is(err, picker.ErrCancelled) {
 				return nil
@@ -333,6 +337,9 @@ func (a *app) rmCmd() *cobra.Command {
 		Args:              cobra.MinimumNArgs(1),
 		ValidArgsFunction: a.completeHosts,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := rejectAlias(args[0]); err != nil {
+				return err
+			}
 			h, err := a.resolve(cmd.Context(), strings.Join(args, " "))
 			if errors.Is(err, picker.ErrCancelled) {
 				return nil

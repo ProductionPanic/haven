@@ -25,6 +25,9 @@ as connecting.`,
 			if !interactive() {
 				return errors.New("the file manager needs a terminal")
 			}
+			if err := rejectAlias(strings.Join(args, " ")); err != nil {
+				return err
+			}
 			ctx := cmd.Context()
 			h, err := a.resolve(ctx, strings.Join(args, " "))
 			if errors.Is(err, picker.ErrCancelled) {

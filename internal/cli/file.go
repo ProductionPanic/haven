@@ -43,7 +43,7 @@ func (a *app) fileCmd() *cobra.Command {
 		Long: `Work with single files without a terminal UI, locally or on a host with
 host:path (the same syntax as "haven cp"). Made for scripts and LLMs: nothing
 prompts, host queries must match exactly one host, and every command takes
---json. Run "haven llm" for a guide aimed at LLMs.
+--json. @name:path means a server from this project's .haven file ("haven link"). Run "haven llm" for a guide aimed at LLMs.
 
 Writes are atomic (a half-written file never replaces the old one). Changing
 files on a host whose environment is "production" needs --allow-production.`,
@@ -693,13 +693,17 @@ deleted. This does not touch haven's host list; for that use "haven rm".`,
 	return cmd
 }
 
-// protectedPath refuses to delete the root or the home directory.
+// protectedPath refuses to delete the root, the home directory or the
+// project directory of an alias ("@staging:").
 func protectedPath(t target) error {
 	if t.fs.Dir(t.path) == t.path {
 		return fmt.Errorf("refusing to delete %s", t.display())
 	}
 	if home, err := t.fs.Home(); err == nil && home == t.path {
 		return fmt.Errorf("refusing to delete the home directory %s", t.display())
+	}
+	if t.project != "" && t.project == t.path {
+		return fmt.Errorf("refusing to delete the project directory %s", t.display())
 	}
 	return nil
 }

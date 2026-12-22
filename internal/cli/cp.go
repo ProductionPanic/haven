@@ -39,6 +39,8 @@ type target struct {
 	fs   vfs.FS
 	path string
 	host *store.Host // nil for local paths
+	// project is the project directory when the location used an alias.
+	project string
 }
 
 // display renders the location the way a user types it.
@@ -109,9 +111,18 @@ func (c *connections) target(loc location) (target, error) {
 		rh = resolvedHost{fs: r, host: h}
 		c.names[loc.query] = rh
 	}
-	p, err := rh.fs.Resolve(loc.path)
 	host := rh.host
-	return target{fs: rh.fs, path: p, host: &host}, err
+	t := target{fs: rh.fs, host: &host}
+	p := loc.path
+	var err error
+	if isAlias(loc.query) {
+		p = aliasPath(host, p)
+		if t.project, err = rh.fs.Resolve(host.RemotePath); err != nil {
+			return target{}, err
+		}
+	}
+	t.path, err = rh.fs.Resolve(p)
+	return t, err
 }
 
 func (c *connections) close() {
@@ -135,7 +146,7 @@ func (a *app) completeLocations(cmd *cobra.Command, args []string, toComplete st
 	if strings.Contains(toComplete, ":") || strings.ContainsAny(toComplete, "/.~") {
 		return nil, cobra.ShellCompDirectiveDefault
 	}
-	hosts, dir := a.completeHosts(cmd, args, toComplete)
+	hosts, dir := a.completeTargets(cmd, args, toComplete)
 	for i := range hosts {
 		name, _, _ := strings.Cut(string(hosts[i]), "\t")
 		hosts[i] = cobra.Completion(name + ":")
@@ -151,14 +162,16 @@ func (a *app) cpCmd() *cobra.Command {
 		Short: "Copy files to, from or between hosts",
 		Long: `Copy files and directories (recursively) using host:path for remote
 locations. Remote paths are relative to the login directory unless they
-start with "/". Transfers go over ssh using the same config as connecting.
+start with "/"; with an @name from the project's .haven file ("haven link")
+they are relative to the project's directory. Transfers go over ssh using the same config as connecting.
 
 Files are written as name.haven-part and renamed when complete, so an
 interrupted copy never leaves a half-written file in place.`,
 		Example: `  haven cp ./dump.sql acme:/tmp/
   haven cp acme:/var/www/site/wp-config.php .
   haven cp -r ./theme acme:wp-content/themes/    # directories are always recursive
-  haven cp acme:backup.tar.gz other:/srv/        # host to host`,
+  haven cp acme:backup.tar.gz other:/srv/        # host to host
+  haven cp @production:.env ./.env.production    # this project's server`,
 		Args:              cobra.MinimumNArgs(2),
 		ValidArgsFunction: a.completeLocations,
 		RunE: func(cmd *cobra.Command, args []string) error {
