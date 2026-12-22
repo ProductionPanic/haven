@@ -74,6 +74,7 @@ with one difference: `ssh` runs as a child process instead of replacing haven.
 ```
 haven                      open the host manager (also: haven ui)
 haven [query]              connect (unique match → ssh, otherwise a picker)
+haven @staging             connect to this project's staging server, from its .haven file
 haven ssh <query>          explicit connect (for hosts named like a subcommand)
 haven get [query]          print user@host  (--format '{{.User}}@{{.Hostname}}:{{.Port}}', --json)
 haven ls                   list hosts (--tag, --recent, --json)
@@ -299,6 +300,21 @@ host = "web@staging.acme-shop.example:2222"
 path = "/var/www/staging"
 ```
 
+Use the names with an `@` from any directory in the project:
+
+```bash
+haven @staging                                 # ssh, starting in /var/www/staging
+haven exec @staging -- wp plugin list
+haven file read @production:wp-config.php      # /var/www/site/wp-config.php
+haven cp @production:.env ./.env.production
+```
+
+- `@staging:wp-config.php` starts in the project's directory on the server,
+  while `acme-staging:wp-config.php` starts in the login directory.
+  `@staging:~/x` is still the login directory.
+- `@name` works in `haven`, `ssh`, `get`, `exec`, `file` and `cp`. It only ever
+  means a link of this project: an unknown name is an error, not a search.
+  (PowerShell needs quotes: `'@staging'`.)
 - Names are up to you (`production-worker`, `shop-nl`). Add
   `environment = "production"` (or `--env`) when the name doesn't say it.
 - The file contains logins and server paths, but never keys, jump hosts or ssh
@@ -306,8 +322,9 @@ path = "/var/www/staging"
 - haven looks each login up in your own host list (same user, hostname and
   port; the path decides between several) and never connects to one that is
   only in the file. For a missing host it shows the `haven add` command.
-- `haven servers --here` marks a server as production when your host list or
-  the file says so. The file can't turn that off.
+- A link counts as production when your host list or the file says so, so
+  `haven exec @production` and changing files on it need `--allow-production`.
+  The file can't turn that off. (`haven cp` has no such guard.)
 
 ### Using haven from an LLM
 

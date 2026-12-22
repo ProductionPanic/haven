@@ -60,6 +60,14 @@ lists them; use the exact `name` instead.
 - `acme:/var/www/site/index.php`: absolute path on the server `acme`.
 - `acme:wp-config.php`: relative paths start in the login directory
   (`~` and `~/x` work too).
+- `@staging:wp-config.php`: a server from the project's `.haven` file, by its
+  `link` name. Relative paths start in the **project's directory** on that
+  server (the `path` in `haven servers --here`), not in the login directory
+  as with `acme:`; use `@staging:~/x` for the login directory. `@staging`
+  also works in `exec`, `get`, `ssh` and `cp`, and `exec @staging` starts in the
+  project's directory. An unknown name is an error, never a search. It
+  counts as production when haven or the `.haven` file says so. Prefer
+  this over the host's name when you work in a linked project.
 - `./notes.txt`, `/tmp/x`, `~/x`: local paths. Anything without a `host:`
   prefix is local.
 

@@ -66,6 +66,9 @@ every host that matches. Exits with status 1 when any check fails.`,
   haven check monotone --json`,
 		ValidArgsFunction: a.completeHosts,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := rejectAlias(strings.Join(args, " ")); err != nil {
+				return err
+			}
 			hosts, err := a.store.List(cmd.Context(), tag)
 			if err != nil {
 				return err

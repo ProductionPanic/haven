@@ -83,6 +83,9 @@ connects to a login that is only in the file.`,
 			}
 			if len(args) > 1 {
 				query = args[1]
+				if err := rejectAlias(query); err != nil {
+					return err
+				}
 			}
 			var h store.Host
 			if a.canAsk() {
